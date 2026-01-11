@@ -23,8 +23,8 @@ import {
   DialogContent,
   DialogActions,
   InputAdornment,
-  TablePagination,
-  Divider,
+  Snackbar,
+  Alert
 } from '@mui/material';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -50,12 +50,14 @@ const STATUS_OPTIONS = ['Open', 'Under Investigation', 'Closed'];
 const initialForm = {
   incident_date: '',
   incident_type: 'Complaint',
+  other_incident_type: '', // ✅ NEW
   location: '',
   description: '',
   complainant_id: '',
   respondent_id: '',
   status: 'Open',
 };
+
 
 const IncidentsPage = () => {
   const { settings } = useContext(SettingsContext);
@@ -82,6 +84,17 @@ const IncidentsPage = () => {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+
+  const [snackbar, setSnackbar] = useState({
+    open: false,
+    message: "",
+    severity: "info",
+  });
+
+  const showSnackbar = (message, severity = "info") => {
+    setSnackbar({ open: true, message, severity });
+  };
+
 
   // Pagination
   const [page, setPage] = useState(1);
@@ -117,7 +130,15 @@ const IncidentsPage = () => {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setForm((prev) => ({ ...prev, [name]: value }));
+
+    setForm((prev) => ({
+      ...prev,
+      [name]: value,
+      // ✅ clear custom text when not Others
+      ...(name === 'incident_type' && value !== 'Others'
+        ? { other_incident_type: '' }
+        : {}),
+    }));
   };
 
   const handleSubmit = async (e) => {
@@ -129,17 +150,28 @@ const IncidentsPage = () => {
       return;
     }
 
+    if (
+      form.incident_type === 'Others' &&
+      !form.other_incident_type.trim()
+    ) {
+      setErrorForm('Please specify the incident type.');
+      return;
+    }
+
+
     try {
       setSaving(true);
       await api.post('/incidents', form);
       setForm(initialForm);
       await fetchIncidents();
+      showSnackbar("Incident saved successfully!", "success");
     } catch (err) {
       console.error(err);
-      setErrorForm(err.response?.data?.message || 'Error saving incident');
+      showSnackbar(err.response?.data?.message || "Error saving incident", "error");
     } finally {
       setSaving(false);
     }
+
   };
 
   const residentName = (id) => {
@@ -292,12 +324,14 @@ const IncidentsPage = () => {
       setEditOpen(false);
       setEditData(null);
       await fetchIncidents();
+      showSnackbar("Incident updated successfully!", "success");
     } catch (err) {
       console.error(err);
-      setErrorEdit(err.response?.data?.message || 'Error updating incident');
+      showSnackbar(err.response?.data?.message || "Error updating incident", "error");
     } finally {
       setSavingEdit(false);
     }
+
   };
 
   const handleEditClose = () => {
@@ -324,13 +358,15 @@ const IncidentsPage = () => {
       setDeleteOpen(false);
       setDeleteTarget(null);
       await fetchIncidents();
+      showSnackbar("Incident deleted successfully!", "success");
     } catch (err) {
       console.error(err);
-      alert(err.response?.data?.message || 'Error deleting incident');
+      showSnackbar(err.response?.data?.message || "Error deleting incident", "error");
     } finally {
       setDeleting(false);
     }
   };
+
 
   const [myRole, setMyRole] = useState("");
   const [myData, setMyData] = useState(null);
@@ -372,24 +408,6 @@ const IncidentsPage = () => {
     }
   };
 
-
-   // 🔒 Disable right-click
-  document.addEventListener('contextmenu', (e) => e.preventDefault());
-
-  // 🔒 Block DevTools shortcuts + Ctrl+P silently
-  document.addEventListener('keydown', (e) => {
-    const isBlockedKey =
-      e.key === 'F12' || // DevTools
-      e.key === 'F11' || // Fullscreen
-      (e.ctrlKey && e.shiftKey && (e.key.toLowerCase() === 'i' || e.key.toLowerCase() === 'j')) || // Ctrl+Shift+I/J
-      (e.ctrlKey && e.key.toLowerCase() === 'u') || // Ctrl+U (View Source)
-      (e.ctrlKey && e.key.toLowerCase() === 'p');   // Ctrl+P (Print)
-
-    if (isBlockedKey) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-  });
 
 
   return (
@@ -457,23 +475,45 @@ const IncidentsPage = () => {
               />
             </Grid>
             <Grid item xs={12} md={4}>
-              <FormControl fullWidth required>
-                <InputLabel>Incident Type</InputLabel>
-                <Select
-                  label="Incident Type"
-                  sx={{ width: "223px" }}
-                  name="incident_type"
-                  value={form.incident_type}
-                  onChange={handleChange}
-                >
-                  {INCIDENT_TYPES.map((type) => (
-                    <MenuItem key={type} value={type}>
-                      {type}
-                    </MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
+              <Grid container spacing={1} alignItems="center">
+
+                {/* INCIDENT TYPE DROPDOWN */}
+                <Grid item xs={form.incident_type === 'Others' ? 6 : 12}>
+                  <FormControl fullWidth required>
+                    <InputLabel>Incident Type</InputLabel>
+                    <Select
+                      label="Incident Type"
+                      name="incident_type"
+                      sx={{ width: "223px" }}
+                      value={form.incident_type}
+                      onChange={handleChange}
+                    >
+                      {INCIDENT_TYPES.map((type) => (
+                        <MenuItem key={type} value={type}>
+                          {type}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
+                </Grid>
+
+                {/* SPECIFY INCIDENT TYPE (ONLY WHEN OTHERS) */}
+                {form.incident_type === 'Others' && (
+                  <Grid item xs={6}>
+                    <TextField
+                      label="Specify Incident Type"
+                      name="other_incident_type"
+                      value={form.other_incident_type}
+                      onChange={handleChange}
+                      fullWidth
+                      required
+                    />
+                  </Grid>
+                )}
+
+              </Grid>
             </Grid>
+
             <Grid item xs={12} md={4}>
               <TextField
                 label="Location"
@@ -677,6 +717,7 @@ const IncidentsPage = () => {
                 <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "white", }}>Complainant</TableCell>
                 <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "white", }}>Respondent</TableCell>
                 <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "white", }}>Status</TableCell>
+                <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "white", }}>Description</TableCell>
                 <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "white", }} align="center">Actions</TableCell>
               </TableRow>
             </TableHead>
@@ -690,6 +731,7 @@ const IncidentsPage = () => {
                   <TableCell sx={{ border: "2px solid black", textAlign: "center" }}>{residentName(i.complainant_id)}</TableCell>
                   <TableCell sx={{ border: "2px solid black", textAlign: "center" }}>{residentName(i.respondent_id)}</TableCell>
                   <TableCell sx={{ border: "2px solid black", textAlign: "center" }}>{i.status}</TableCell>
+                  <TableCell sx={{ border: "2px solid black", textAlign: "center" }}>{i.description}</TableCell>
                   <TableCell sx={{ color: "black", textAlign: "center", width: "15%", py: 0.5, fontSize: "12px", border: "2px solid black" }} align="center">
                     <Box
                       sx={{
@@ -964,6 +1006,23 @@ const IncidentsPage = () => {
           </Button>
         </DialogActions>
       </Dialog>
+
+      <Snackbar
+        open={snackbar.open}
+        autoHideDuration={3000}
+        onClose={() => setSnackbar(prev => ({ ...prev, open: false }))}
+        anchorOrigin={{ vertical: "top", horizontal: "center" }}
+      >
+        <Alert
+          severity={snackbar.severity}
+          variant="filled"
+          onClose={() => setSnackbar(prev => ({ ...prev, open: false }))}
+          sx={{ width: "100%" }}
+        >
+          {snackbar.message}
+        </Alert>
+      </Snackbar>
+
     </Box>
   );
 };

@@ -814,7 +814,6 @@ async function generateResidentCode(connection) {
   return `${year}-${padded}`;
 }
 
-
 app.post('/api/residents', upload.single('profile_img'), verifyToken, async (req, res) => {
   const connection = await pool.getConnection();
 
@@ -831,6 +830,7 @@ app.post('/api/residents', upload.single('profile_img'), verifyToken, async (req
       sex,
       age,
       is_senior,
+      is_solo_parent,
       birthdate,
       civil_status,
       work,
@@ -860,6 +860,9 @@ app.post('/api/residents', upload.single('profile_img'), verifyToken, async (req
     const normalizedIsSenior =
       is_senior === 1 || is_senior === "1" || is_senior === true ? 1 : 0;
 
+    const normalizedIsSoloParent =
+      is_solo_parent === 1 || is_solo_parent === "1" || is_solo_parent === true ? 1 : 0;
+
     const profile_picture = req.file
       ? `/uploads/profile_pictures/${req.file.filename}`
       : null;
@@ -875,6 +878,7 @@ app.post('/api/residents', upload.single('profile_img'), verifyToken, async (req
         sex,
         age,
         is_senior,
+        is_solo_parent,
         birthdate,
         civil_status,
         work,
@@ -891,7 +895,7 @@ app.post('/api/residents', upload.single('profile_img'), verifyToken, async (req
         living,
         created_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
       [
         resident_code,
         profile_picture,
@@ -902,6 +906,7 @@ app.post('/api/residents', upload.single('profile_img'), verifyToken, async (req
         sex,
         age,
         normalizedIsSenior,
+        normalizedIsSoloParent,
         birthdate,
         civil_status,
         work,
@@ -940,12 +945,8 @@ app.post('/api/residents', upload.single('profile_img'), verifyToken, async (req
 // Public resident view (robust)
 app.get("/api/public/resident/:code", async (req, res) => {
   try {
-    // Trim whitespace and normalize the code
     let { code } = req.params;
-
-
     code = code.trim();
-
 
     const [rows] = await pool.query(
       `SELECT
@@ -966,11 +967,11 @@ app.get("/api/public/resident/:code", async (req, res) => {
         r.fullname_emergency,
         r.contact_no_emergency,
         r.is_pwd,
+        r.is_solo_parent,
         r.status
-      FROM residents r 
-      WHERE 
-        r.resident_code = ?
-        OR r.id = CAST(? AS UNSIGNED)
+      FROM residents r
+      WHERE r.resident_code = ?
+         OR r.id = CAST(? AS UNSIGNED)
       LIMIT 1`,
       [code, code]
     );
@@ -986,19 +987,14 @@ app.get("/api/public/resident/:code", async (req, res) => {
   }
 });
 
+
 app.get("/api/public/resident/:code/:types/:issued", async (req, res) => {
   try {
-    // Trim whitespace and normalize the code
     let { code, types, issued } = req.params;
 
-
     code = code.trim();
-    let doctypes = decodeURIComponent(types).trim();  
-    let date = decodeURIComponent(issued).trim();
-
-    console.log("Fetching resident with code:", code); // for debugging
-    console.log("Fetching resident with type:", doctypes);
-    console.log("Fetching resident with date:", issued);
+    const doctypes = decodeURIComponent(types).trim();
+    const date = decodeURIComponent(issued).trim();
 
     const [rows] = await pool.query(
       `SELECT
@@ -1019,16 +1015,16 @@ app.get("/api/public/resident/:code/:types/:issued", async (req, res) => {
         r.fullname_emergency,
         r.contact_no_emergency,
         r.is_pwd,
-        r.status, 
+        r.is_solo_parent,
+        r.status,
         dr.document_types,
         dr.valid_until
-      FROM residents r 
+      FROM residents r
       INNER JOIN document_requested dr ON r.id = dr.resident_id
-      WHERE 
-        r.resident_code = ? AND dr.document_types = ? AND dr.issued_at = ?
-        OR r.id = CAST(? AS UNSIGNED)
+      WHERE (r.resident_code = ? AND dr.document_types = ? AND dr.issued_at = ?)
+         OR r.id = CAST(? AS UNSIGNED)
       LIMIT 1`,
-      [code, doctypes, date, code,]
+      [code, doctypes, date, code]
     );
 
     if (rows.length === 0) {
@@ -1046,11 +1042,7 @@ app.put('/api/residents/:id', upload.single('profile_img'), verifyToken, async (
   try {
     const { id } = req.params;
 
-    const existing = await query(
-      'SELECT * FROM residents WHERE id = ?',
-      [id]
-    );
-
+    const existing = await query('SELECT * FROM residents WHERE id = ?', [id]);
     if (existing.length === 0) {
       return res.status(404).json({ message: "Resident not found" });
     }
@@ -1065,6 +1057,7 @@ app.put('/api/residents/:id', upload.single('profile_img'), verifyToken, async (
       sex,
       age,
       is_senior,
+      is_solo_parent,
       birthdate,
       civil_status,
       work,
@@ -1099,6 +1092,13 @@ app.put('/api/residents/:id', upload.single('profile_img'), verifyToken, async (
           ? 0
           : old.is_senior;
 
+    const normalizedIsSoloParent =
+      is_solo_parent === 1 || is_solo_parent === "1" || is_solo_parent === true
+        ? 1
+        : is_solo_parent === 0 || is_solo_parent === "0"
+          ? 0
+          : old.is_solo_parent;
+
     await query(
       `UPDATE residents SET
         profile_picture = ?,
@@ -1109,6 +1109,7 @@ app.put('/api/residents/:id', upload.single('profile_img'), verifyToken, async (
         sex = ?,
         age = ?,
         is_senior = ?,
+        is_solo_parent = ?,
         birthdate = ?,
         civil_status = ?,
         work = ?,
@@ -1126,37 +1127,33 @@ app.put('/api/residents/:id', upload.single('profile_img'), verifyToken, async (
       WHERE id = ?`,
       [
         profile_picture,
-
-        last_name !== undefined ? last_name : old.last_name,
-        first_name !== undefined ? first_name : old.first_name,
-        middle_name !== undefined ? middle_name : old.middle_name,
-        suffix !== undefined ? suffix : old.suffix,
-        sex !== undefined ? sex : old.sex,
-        age !== undefined ? age : old.age,
+        last_name ?? old.last_name,
+        first_name ?? old.first_name,
+        middle_name ?? old.middle_name,
+        suffix ?? old.suffix,
+        sex ?? old.sex,
+        age ?? old.age,
         normalizedIsSenior,
-        birthdate !== undefined ? birthdate : old.birthdate,
-        civil_status !== undefined ? civil_status : old.civil_status,
-        work !== undefined ? work : old.work,
-        monthly_income !== undefined ? monthly_income : old.monthly_income,
-        contact_no !== undefined ? contact_no : old.contact_no,
-        purok !== undefined ? purok : old.purok,
-        address !== undefined ? address : old.address,
-        is_voters !== undefined ? is_voters : old.is_voters,
-        precint_no !== undefined ? precint_no : old.precint_no,
-        fullname_emergency !== undefined ? fullname_emergency : old.fullname_emergency,
-        contact_no_emergency !== undefined ? contact_no_emergency : old.contact_no_emergency,
-        status !== undefined ? status : old.status,
+        normalizedIsSoloParent,
+        birthdate ?? old.birthdate,
+        civil_status ?? old.civil_status,
+        work ?? old.work,
+        monthly_income ?? old.monthly_income,
+        contact_no ?? old.contact_no,
+        purok ?? old.purok,
+        address ?? old.address,
+        is_voters ?? old.is_voters,
+        precint_no ?? old.precint_no,
+        fullname_emergency ?? old.fullname_emergency,
+        contact_no_emergency ?? old.contact_no_emergency,
+        status ?? old.status,
         normalizedIsPwd,
-        living !== undefined ? living : old.living,
-        id,
+        living ?? old.living,
+        id
       ]
     );
 
-    const updated = await query(
-      'SELECT * FROM residents WHERE id = ?',
-      [id]
-    );
-
+    const updated = await query('SELECT * FROM residents WHERE id = ?', [id]);
     res.json(updated[0]);
 
   } catch (err) {
@@ -1164,6 +1161,48 @@ app.put('/api/residents/:id', upload.single('profile_img'), verifyToken, async (
     res.status(500).json({ message: 'Error updating resident' });
   }
 });
+
+app.delete('/api/residents/:id', verifyToken, async (req, res) => {
+  const connection = await pool.getConnection();
+
+  try {
+    const { id } = req.params;
+
+    await connection.beginTransaction();
+
+    // Check if resident exists
+    const [existing] = await connection.query(
+      'SELECT id FROM residents WHERE id = ?',
+      [id]
+    );
+
+    if (existing.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({ message: 'Resident not found' });
+    }
+
+    // Delete resident
+    await connection.query(
+      'DELETE FROM residents WHERE id = ?',
+      [id]
+    );
+
+    await connection.commit();
+
+    res.json({
+      message: 'Resident deleted successfully'
+    });
+
+  } catch (err) {
+    await connection.rollback();
+    console.error('Error deleting resident:', err);
+    res.status(500).json({ message: 'Error deleting resident' });
+  } finally {
+    connection.release();
+  }
+});
+
+
 
 // GET /api/residents - public view
 app.get('/api/residents', async (req, res) => {
@@ -1212,6 +1251,9 @@ app.post("/api/residents/bulk", verifyToken, async (req, res) => {
       const bulkIsPwd =
         r.is_pwd === 1 || r.is_pwd === "1" || r.is_pwd === true ? 1 : 0;
 
+      const bulkIsSoloParent =
+        r.is_solo_parent === 1 || r.is_solo_parent === "1" || r.is_solo_parent === true ? 1 : 0;
+
       await pool.query(
         `INSERT INTO residents (
           profile_picture,
@@ -1234,9 +1276,10 @@ app.post("/api/residents/bulk", verifyToken, async (req, res) => {
           contact_no_emergency,
           status,
           is_pwd,
+          is_solo_parent,
           living
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           null,
           r.last_name || null,
@@ -1258,6 +1301,7 @@ app.post("/api/residents/bulk", verifyToken, async (req, res) => {
           r.contact_no_emergency || null,
           1,
           bulkIsPwd,
+          bulkIsSoloParent,
           r.living || null
         ]
       );
@@ -1269,6 +1313,7 @@ app.post("/api/residents/bulk", verifyToken, async (req, res) => {
     res.status(500).json({ message: "Failed to import residents" });
   }
 });
+
 
 
 
@@ -1421,6 +1466,54 @@ app.delete('/api/households/:householdId/members/:memberId', verifyToken, async 
     });
   }
 });
+
+// DELETE /api/households/:id (protected)
+app.delete('/api/households/:id', verifyToken, async (req, res) => {
+  const connection = await pool.getConnection();
+
+  try {
+    const { id } = req.params;
+
+    await connection.beginTransaction();
+
+    // Check if household exists
+    const [existing] = await connection.query(
+      'SELECT id FROM households WHERE id = ?',
+      [id]
+    );
+
+    if (existing.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({ message: 'Household not found' });
+    }
+
+    // Delete all members first
+    await connection.query(
+      'DELETE FROM household_members WHERE household_id = ?',
+      [id]
+    );
+
+    // Delete household
+    await connection.query(
+      'DELETE FROM households WHERE id = ?',
+      [id]
+    );
+
+    await connection.commit();
+
+    res.json({
+      message: 'Household deleted successfully',
+    });
+
+  } catch (err) {
+    await connection.rollback();
+    console.error('Error deleting household:', err);
+    res.status(500).json({ message: 'Error deleting household' });
+  } finally {
+    connection.release();
+  }
+});
+
 
 // ===================== INCIDENTS =====================
 

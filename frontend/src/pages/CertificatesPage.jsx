@@ -98,6 +98,7 @@ export const CERTIFICATE_TYPES = [
   },
   { value: 'barangay_certification', label: 'Barangay Certificate' },
   { value: 'business_permit', label: 'Business Permit' },
+  { value: 'awknowledgement_receipt', label: 'Awknowledgement Receipt' },
   { value: 'custom', label: 'Other (Specify)' },
 ];
 
@@ -134,7 +135,7 @@ const CertificatesPage = ({ resident }) => {
   const previewRef = useRef(null);
   const barangayCertRef = useRef(null);
   const oathRef = useRef(null);
-
+  const acknowledgementRef = useRef(null);
   const [residents, setResidents] = useState([]);
   const [selectedResidentId, setSelectedResidentId] = useState('');
 
@@ -405,30 +406,30 @@ const CertificatesPage = ({ resident }) => {
 
   // When officials change, auto-set captain & secretary names
   // When officials change, auto-set captain & secretary names
-// When officials change, auto-set captain & secretary names
-useEffect(() => {
-  if (!officials.length) return;
+  // When officials change, auto-set captain & secretary names
+  useEffect(() => {
+    if (!officials.length) return;
 
-  const captain =
-    officials.find(o => o.is_captain === true || o.is_captain === 1) ||
-    officials.find(o => o.position === 'Punong Barangay') ||
-    null;
+    const captain =
+      officials.find(o => o.is_captain === true || o.is_captain === 1) ||
+      officials.find(o => o.position === 'Punong Barangay') ||
+      null;
 
-  const secretary =
-    officials.find(o => o.is_secretary === true || o.is_secretary === 1) ||
-    null;
+    const secretary =
+      officials.find(o => o.is_secretary === true || o.is_secretary === 1) ||
+      null;
 
-  if (captain) {
-    setCaptainName(captain.full_name);
-  }
+    if (captain) {
+      setCaptainName(captain.full_name);
+    }
 
-  if (secretary) {
-    setSecretaryName(secretary.full_name);
-  } else {
-    setSecretaryName('');
-    console.warn('⚠️ No Barangay Secretary flagged (is_secretary)');
-  }
-}, [officials]);
+    if (secretary) {
+      setSecretaryName(secretary.full_name);
+    } else {
+      setSecretaryName('');
+      console.warn('⚠️ No Barangay Secretary flagged (is_secretary)');
+    }
+  }, [officials]);
 
 
   useEffect(() => {
@@ -598,29 +599,21 @@ useEffect(() => {
   };
 
   const generatePdf = async () => {
-    if (certType === "barangay_certificate") {
-      if (!barangayCertRef.current || !oathRef.current) {
-        alert("Certificate pages not ready");
-        return;
-      }
-    } else {
-      if (!previewRef.current) {
-        alert("Certificate page not ready");
-        return;
-      }
-    }
-
     const pdf = new jsPDF("p", "mm", "a4");
     const pdfWidth = pdf.internal.pageSize.getWidth();
 
     /* ===== BARANGAY CERTIFICATE (2 PAGES) ===== */
     if (certType === "barangay_certificate") {
+      if (!barangayCertRef.current || !oathRef.current) {
+        alert("Certificate pages not ready");
+        return;
+      }
+
       const canvas1 = await html2canvas(barangayCertRef.current, {
         scale: 2,
         useCORS: true,
         backgroundColor: "#fff",
       });
-
       const img1 = canvas1.toDataURL("image/png");
       const img1Height = (canvas1.height * pdfWidth) / canvas1.width;
       pdf.addImage(img1, "PNG", 0, 0, pdfWidth, img1Height);
@@ -632,29 +625,51 @@ useEffect(() => {
         useCORS: true,
         backgroundColor: "#fff",
       });
-
       const img2 = canvas2.toDataURL("image/png");
       const img2Height = (canvas2.height * pdfWidth) / canvas2.width;
       pdf.addImage(img2, "PNG", 0, 0, pdfWidth, img2Height);
     }
 
-    /* ===== OTHER CERTIFICATES (1 PAGE) ===== */
-    else {
-      const canvas = await html2canvas(previewRef.current, {
+    /* ===== ACKNOWLEDGEMENT RECEIPT (1 PAGE) ===== */
+    else if (certType === "awknowledgement_receipt") {
+      if (!acknowledgementRef.current) {
+        alert("Acknowledgement Receipt page not ready");
+        return;
+      }
+
+      const canvas = await html2canvas(acknowledgementRef.current, {
         scale: 2,
         useCORS: true,
         backgroundColor: "#fff",
       });
-
       const img = canvas.toDataURL("image/png");
       const imgHeight = (canvas.height * pdfWidth) / canvas.width;
       pdf.addImage(img, "PNG", 0, 0, pdfWidth, imgHeight);
     }
 
-    pdf.save("Certificate.pdf");
+    /* ===== OTHER CERTIFICATES (1 PAGE) ===== */
+    else {
+      if (!previewRef.current) {
+        alert("Certificate page not ready");
+        return;
+      }
 
-    await sendDocumentRequest()
-    await AuditMyAction("Exported a pdf file of a certificate/document in Certificate Page");
+      const canvas = await html2canvas(previewRef.current, {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: "#fff",
+      });
+      const img = canvas.toDataURL("image/png");
+      const imgHeight = (canvas.height * pdfWidth) / canvas.width;
+      pdf.addImage(img, "PNG", 0, 0, pdfWidth, imgHeight);
+    }
+
+    pdf.save(`${certType}.pdf`);
+
+    await sendDocumentRequest();
+    await AuditMyAction(
+      "Exported a pdf file of a certificate/document in Certificate Page"
+    );
   };
 
 
@@ -1820,21 +1835,21 @@ useEffect(() => {
             {/* ---- TEXT HEADER ---- */}
             <Typography align="center" sx={{
               fontSize: "32px",
-              fontFamily: "Bernard MT", fontWeight: "bold", mt: -2,
+              fontFamily: "Cambria", mt: -2,
             }}>
               Republika ng Pilipinas
             </Typography>
 
             <Typography align="center" sx={{
               fontSize: "32px",
-              fontFamily: "Bernard MT", fontWeight: "bold", mt: -2,
+              fontFamily: "Cambria", mt: -2,
             }}>
               Lungsod ng Maynila
             </Typography>
 
             <Typography align="center" sx={{
               fontSize: "32px",
-              fontFamily: "Bernard MT", fontWeight: "bold", letterSpacing: 3, color: "red", mt: -2,
+              fontFamily: "Cambria", fontWeight: "bold", letterSpacing: 3, color: "red", mt: -2,
             }}>
               {settings?.address || "Company Address"}
             </Typography>
@@ -2114,8 +2129,11 @@ useEffect(() => {
                       fontFamily: "Times New Roman",
                       lineHeight: 1.7,
                       marginLeft: 6,
+
                     }}
                   >
+
+
 
 
                     {certType === "business_permit" ? (
@@ -2897,21 +2915,21 @@ useEffect(() => {
             {/* ---- TEXT HEADER ---- */}
             <Typography align="center" sx={{
               fontSize: "32px",
-              fontFamily: "Bernard MT", fontWeight: "bold", mt: -2,
+              fontFamily: "Cambria", mt: -2,
             }}>
               Republika ng Pilipinas
             </Typography>
 
             <Typography align="center" sx={{
               fontSize: "32px",
-              fontFamily: "Bernard MT", fontWeight: "bold", mt: -2,
+              fontFamily: "Cambria", mt: -2,
             }}>
               Lungsod ng Maynila
             </Typography>
 
             <Typography align="center" sx={{
               fontSize: "32px",
-              fontFamily: "Bernard MT", fontWeight: "bold", letterSpacing: 3, color: "red", mt: -2,
+              fontFamily: "Cambria", fontWeight: "bold", letterSpacing: 3, color: "red", mt: -2,
             }}>
               {settings?.address || "Company Address"}
             </Typography>
@@ -3247,7 +3265,7 @@ useEffect(() => {
                             </>
                           );
                         })()}
-                      </span>{" "}, at Barangay 369, Zone 37, District III, City of Manila.
+                      </span>{" "}, at {barangayName}, {municipality}, {province}.
                     </p>
 
                     <p style={{ textAlign: "justify", textIndent: "45px" }}>
@@ -3542,11 +3560,11 @@ useEffect(() => {
             </Box>
 
             {/* ================= TEXT HEADER ================= */}
-            <Typography align="center" sx={{ fontSize: "32px", fontFamily: "Bernard MT", fontWeight: "bold", mt: -2 }}>
+            <Typography align="center" sx={{ fontSize: "32px", fontFamily: "Cambria", mt: -2 }}>
               Republika ng Pilipinas
             </Typography>
 
-            <Typography align="center" sx={{ fontSize: "32px", fontFamily: "Bernard MT", fontWeight: "bold", mt: -2 }}>
+            <Typography align="center" sx={{ fontSize: "32px", fontFamily: "Cambria", mt: -2 }}>
               Lungsod ng Maynila
             </Typography>
 
@@ -3554,14 +3572,14 @@ useEffect(() => {
               align="center"
               sx={{
                 fontSize: "32px",
-                fontFamily: "Bernard MT",
+                fontFamily: "Cambria",
                 fontWeight: "bold",
                 letterSpacing: 3,
                 color: "red",
                 mt: -2,
               }}
             >
-              BARANGAY 369, ZONE 37, DISTRICT III
+              {settings.address}
             </Typography>
 
             <Typography align="center" sx={{ fontSize: "18px", mt: -1, fontFamily: "Times New Roman" }}>
@@ -3817,8 +3835,260 @@ useEffect(() => {
 
 
 
+      <Paper
+        ref={acknowledgementRef}
+        className="hide-border-on-print"
+        sx={{
+          p: 3,
+          minHeight: 400,
+          maxWidth: "1200px",
+          ml: 25,
+          mt: 5,
+          border: "2px solid black", // screen only
+        }}
+        elevation={2}
+      >
+        {/* content */}
 
 
+        {/* ---- HEADER LOGOS ---- */}
+        <Box
+          sx={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            marginBottom: "150px",
+          }}
+        >
+          {settings.logo_url && (
+            <img
+              src={`${API_ROOT}${settings.logo_url}`}
+              alt="Barangay Logo"
+              style={{
+                width: 160,
+                height: 160,
+                marginBottom: "-250px",
+                marginLeft: "50px",
+                borderRadius: "50%",
+              }}
+            />
+          )}
+
+          <img
+            src={LungsodngManila}
+            alt="Manila Seal"
+            style={{ width: 140, height: 140, marginBottom: "-140px" }}
+          />
+
+          <img
+            src={BagongPilipinas}
+            alt="Bagong Pilipinas"
+            style={{
+              width: 180,
+              height: 160,
+              marginBottom: "-250px",
+              marginRight: "50px",
+            }}
+          />
+        </Box>
+
+
+        {/* ---- TEXT HEADER ---- */}
+        <Typography align="center" sx={{
+          fontSize: "32px",
+          fontFamily: "Cambria", mt: -2,
+        }}>
+          Republika ng Pilipinas
+        </Typography>
+
+        <Typography align="center" sx={{
+          fontSize: "32px",
+          fontFamily: "Cambria", mt: -2,
+        }}>
+          Lungsod ng Maynila
+        </Typography>
+
+        <Typography align="center" sx={{
+          fontSize: "32px",
+          fontFamily: "Cambria", fontWeight: "bold", letterSpacing: 3, color: "red", mt: -2,
+        }}>
+          {settings?.address || "Company Address"}
+        </Typography>
+
+        <Typography align="center" sx={{ fontSize: "18px", mt: -1, fontFamily: "Times New Roman" }}>
+          Email address: <span style={{ color: "blue" }}><u>barangay369zone37@gmail.com</u></span>
+        </Typography>
+        <Box
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 4,
+            py: 1,
+
+
+          }}
+        >
+          {/* Phone */}
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: -1, }}>
+            <PhoneIcon sx={{ color: "#1b3a8a", fontSize: 28 }} />
+            <Typography sx={{ fontWeight: "bold", fontSize: 16 }}>
+              (02) 87318622
+            </Typography>
+          </Box>
+
+          {/* Facebook */}
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: -2, }}>
+            <FacebookIcon sx={{ color: "#1877F2", fontSize: 28 }} />
+            <Typography sx={{ fontWeight: "bold", fontSize: 16 }}>
+              Brgy Threesixnine
+            </Typography>
+          </Box>
+        </Box>
+
+        {/* ---- BLUE BAR ---- */}
+        <Box
+          sx={{
+            backgroundColor: "#1b3a8a",
+            color: "white",
+            height: "35px",
+            width: "92%",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            ml: 5.5,
+            fontFamily: "Cambria",
+            fontSize: "22px",
+            fontWeight: "bold",
+          }}
+        >
+          OFFICE OF THE BARANGAY CHAIRMAN
+        </Box>
+
+
+        <Box
+          sx={{
+            position: "relative",
+            p: 2,
+            mt: 3
+          }}
+        >
+          {settings.logo_url && (
+            <Box
+              component="img"
+              src={`${API_ROOT}${settings.logo_url}`}
+              alt="Barangay Watermark"
+              sx={{
+                position: "absolute",
+                top: "48%",
+                left: "50%",
+                width: "80%",
+                height: "80%",
+                borderRadius: "50%",
+                opacity: 0.15,
+                transform: "translate(-50%, -50%)",
+                zIndex: 0,
+              }}
+            />
+          )}
+          {certType === "awknowledgement_receipt" ? (
+            <>
+              {/* ===== ACKNOWLEDGEMENT RECEIPT CONTENT ===== */}
+
+              <Typography align="center"
+                sx={{
+                  fontWeight: "bold",
+                  fontSize: "36px",
+                  color: "navy",
+                  letterSpacing: "3px",
+                  fontFamily: "Stencil",
+                  mt: 2,
+                  mb: 8
+                }}>
+                ACKNOWLEDGMENT RECEIPT
+              </Typography>
+
+
+
+
+              <Box sx={{ mt: 15, ml: 4, fontFamily: '"Times New Roman", Times, serif !important', fontSize: "21px !important" }}>
+                <Typography sx={{ fontFamily: '"Times New Roman", Times, serif !important', fontSize: "21px !important" }}>
+                  Receipt No: ____________________
+                </Typography>
+                <Typography sx={{ fontFamily: '"Times New Roman", Times, serif !important', fontSize: "21px !important", mb: 4 }}>
+                  Date: ____________________
+                </Typography>
+
+                <Box sx={{ mt: 5, textAlign: "center" }}>
+                  <Typography
+                    sx={{
+                      fontFamily: '"Times New Roman", Times, serif !important',
+                      fontSize: "21px !important",
+                      letterSpacing: "2px",
+                    }}
+                  >
+                    <Box component="span" sx={{ ml: 4 }}>
+                      Received from
+                    </Box>{" "}
+                   _____________________________ of _____________________________
+                  </Typography>
+                </Box>
+
+                <Box sx={{ mt: 5, textAlign: "center" }}>
+                  <Typography sx={{ fontFamily: '"Times New Roman", Times, serif !important', fontSize: "21px !important", letterSpacing: "2px" }}>
+                    the amount of ______________________________ as payment for
+                    <strong> Barangay Clearance/Permit</strong>.
+                  </Typography>
+                </Box>
+
+                <Typography sx={{ mt: 40, color: "red", fontFamily: '"Times New Roman", Times, serif !important', fontSize: "21px !important", }}>
+                  Note: Donation for Barangay Funds.
+                </Typography>
+
+
+                <Box sx={{ textAlign: "left", mt: 10 }}>
+                  <Typography sx={{ mb: 2, fontFamily: '"Times New Roman", Times, serif !important', fontSize: "21px !important" }}>
+                    Certified by:
+                  </Typography>
+
+                  {captainSignatureUrl && (
+                    <img
+                      src={captainSignatureUrl}
+                      alt="Captain Signature"
+                      style={{
+                        width: 250,
+                        height: 100,
+                        objectFit: "contain",
+                        marginBottom: "-50px",
+                        marginTop: "-50px",
+                      }}
+                    />
+                  )}
+
+                  <div>____________________</div>
+
+                  <Typography sx={{ fontWeight: "bold", fontFamily: '"Times New Roman", Times, serif !important', fontSize: "21px !important" }}>
+                    {captainName}
+                  </Typography>
+
+                  <Typography sx={{ mb: 24, fontFamily: '"Times New Roman", Times, serif !important', fontSize: "21px !important" }}>
+                    Barangay Chairman
+                  </Typography>
+                </Box>
+              </Box>
+
+
+            </>
+          ) : (
+            <>
+              {/* ===== EXISTING CERTIFICATE CONTENT ===== */}
+              {/* WALA KANG GINALAW DITO */}
+            </>
+          )}
+
+
+        </Box>
+      </Paper >
 
 
 

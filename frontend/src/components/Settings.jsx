@@ -291,7 +291,7 @@ function Settings({ settings, onUpdate }) {
             </Box>
           ))}
 
-          <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
+          {/* <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
             <Typography sx={{ width: 150, fontWeight: 500 }}>
               Network IP:
             </Typography>
@@ -302,7 +302,7 @@ function Settings({ settings, onUpdate }) {
               value={ipAddress}
               onChange={(e) => setIpAddress(e.target.value)}
             />
-          </Box>
+          </Box> */}
 
           {/* SAVE BUTTON */}
           <Button

@@ -24,6 +24,8 @@ import {
   DialogContent,
   DialogActions,
   IconButton,
+  Snackbar,
+  Alert
 } from '@mui/material';
 import EditIcon from '@mui/icons-material/Edit';
 import api from '../api';
@@ -50,6 +52,16 @@ const HouseholdsPage = () => {
     resident_id: '',
     relation_to_head: '',
   });
+
+  const [snackbar, setSnackbar] = useState({
+    open: false,
+    message: "",
+    severity: "info",
+  });
+
+  const showSnackbar = (message, severity = "info") => {
+    setSnackbar({ open: true, message, severity });
+  };
 
   const [purokFilter, setPurokFilter] = useState('All');
   const [searchName, setSearchName] = useState('');
@@ -78,7 +90,7 @@ const HouseholdsPage = () => {
       setResidents(res.data);
     } catch (err) {
       console.error(err);
-      alert('Error fetching residents');
+      showSnackbar("Error fetching residents", "error");
     }
   };
 
@@ -88,9 +100,51 @@ const HouseholdsPage = () => {
       setMembers(res.data);
     } catch (err) {
       console.error(err);
-      alert('Error fetching household members');
+      showSnackbar("Error fetching incidents", "error");
     }
   };
+
+  const [deleteHouseholdOpen, setDeleteHouseholdOpen] = useState(false);
+  const [householdToDelete, setHouseholdToDelete] = useState(null);
+  const [deletingHousehold, setDeletingHousehold] = useState(false);
+
+  const handleOpenDeleteHousehold = (household) => {
+    setHouseholdToDelete(household);
+    setDeleteHouseholdOpen(true);
+  };
+
+  const handleConfirmDeleteHousehold = async () => {
+    if (!householdToDelete) return;
+
+    try {
+      setDeletingHousehold(true);
+
+      await api.delete(`/households/${householdToDelete.id}`);
+
+      showSnackbar("Household deleted successfully.", "success");
+      await AuditMyAction(
+        `deleted household ${householdToDelete.household_name}`
+      );
+
+      setDeleteHouseholdOpen(false);
+      setHouseholdToDelete(null);
+
+      // refresh
+      setSelectedHousehold(null);
+      setMembers([]);
+      fetchHouseholds();
+
+    } catch (err) {
+      console.error(err);
+      showSnackbar(
+        err.response?.data?.message || "Failed to delete household",
+        "error"
+      );
+    } finally {
+      setDeletingHousehold(false);
+    }
+  };
+
 
   useEffect(() => {
     fetchHouseholds();
@@ -116,11 +170,15 @@ const HouseholdsPage = () => {
       fetchHouseholds();
       setSelectedHousehold(res.data);
       fetchMembers(res.data.id);
+
+      showSnackbar("Household created successfully!", "success"); // ✅ ADD THIS
     } catch (err) {
       console.error(err);
-      alert(err.response?.data?.message || 'Error creating household');
+      showSnackbar(err.response?.data?.message || "Error creating household", "error");
     }
   };
+
+
 
   const handleSelectHousehold = (h) => {
     setSelectedHousehold(h);
@@ -200,11 +258,11 @@ const HouseholdsPage = () => {
   const handleAddMember = async (e) => {
     e.preventDefault();
     if (!selectedHousehold) {
-      alert('Select a household first.');
+      showSnackbar("Select a household first", "warning");
       return;
     }
     if (!memberForm.resident_id) {
-      alert('Select a resident.');
+      showSnackbar("Select a resident", "warning");
       return;
     }
 
@@ -214,10 +272,13 @@ const HouseholdsPage = () => {
       setMemberForm({ resident_id: '', relation_to_head: '' });
       fetchMembers(selectedHousehold.id);
       fetchHouseholds();
+
+      showSnackbar("Member added successfully!", "success"); // ✅ ADD THIS
     } catch (err) {
       console.error(err);
-      alert('Error adding member');
+      showSnackbar("Error adding member", "error");
     }
+
   };
 
   // Filters
@@ -251,6 +312,9 @@ const HouseholdsPage = () => {
     try {
       setSavingEdit(true);
       await api.put(`/households/${editData.id}`, editData);
+
+      showSnackbar("Household updated successfully!", "success"); // ✅ ADD THIS
+
       setEditOpen(false);
       setEditData(null);
       fetchHouseholds();
@@ -259,7 +323,7 @@ const HouseholdsPage = () => {
       }
     } catch (err) {
       console.error(err);
-      alert(err.response?.data?.message || 'Error updating household');
+      showSnackbar(err.response?.data?.message || "Error updating household", "error");
     } finally {
       setSavingEdit(false);
     }
@@ -292,9 +356,11 @@ const HouseholdsPage = () => {
 
       setDropConfirmOpen(false);
       setMemberToDrop(null);
+      showSnackbar("Incident deleted successfully!", "success");
     } catch (err) {
       console.error(err);
-      alert("Failed to drop member");
+      showSnackbar("Failed to remove member", "error");
+
     }
   };
 
@@ -523,22 +589,40 @@ const HouseholdsPage = () => {
                       <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "black" }}>{h.purok || ''}</TableCell>
                       <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "black" }}>{h.member_count}</TableCell>
                       <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "black" }} align="center">
-                        <Button
-                          variant="contained"
-                          size="small"
-                          sx={{
-                            backgroundColor: "green",
-                            color: "white",
-                            width: "80px",
-                            "&:hover": {
-                              backgroundColor: "#0b7a0b",
-                            },
-                          }}
-                          disabled={myRole === "User"}
-                          onClick={() => handleEditClick(h)}
-                        >
-                          Edit
-                        </Button>
+
+                        {["Admin", "SuperAdmin"].includes(myRole) && (
+                          <Button
+                            variant="contained"
+                            size="small"
+                            sx={{
+                              backgroundColor: "green",
+                              color: "white",
+                              width: "80px",
+                              "&:hover": {
+                                backgroundColor: "#0b7a0b",
+                              },
+                            }}
+                            disabled={myRole === "User"}
+                            onClick={() => handleEditClick(h)}
+                          >
+                            Edit
+                          </Button>
+                        )}
+
+                        {["Admin", "SuperAdmin"].includes(myRole) && (
+                          <Button
+                            variant="contained"
+                            size="small"
+                            color="error"
+                            sx={{ width: "80px", ml: 2 }}
+                            onClick={(e) => {
+                              e.stopPropagation(); // 🔥 IMPORTANT
+                              handleOpenDeleteHousehold(h);
+                            }}
+                          >
+                            Delete
+                          </Button>
+                        )}
                       </TableCell>
 
                       <TableCell
@@ -734,6 +818,56 @@ const HouseholdsPage = () => {
           </Button>
         </DialogActions>
       </Dialog>
+
+      <Dialog
+        open={deleteHouseholdOpen}
+        onClose={() => setDeleteHouseholdOpen(false)}
+      >
+        <DialogTitle>Confirm Delete Household</DialogTitle>
+
+        <DialogContent>
+          <Typography>
+            Are you sure you want to delete the household{" "}
+            <b>{householdToDelete?.household_name}</b>?
+            <br />
+            <br />
+            This action will permanently remove the household and all its members.
+            This cannot be undone.
+          </Typography>
+        </DialogContent>
+
+        <DialogActions>
+          <Button onClick={() => setDeleteHouseholdOpen(false)}>
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            onClick={handleConfirmDeleteHousehold}
+            disabled={deletingHousehold}
+          >
+            {deletingHousehold ? "Deleting..." : "Delete"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+
+
+      <Snackbar
+        open={snackbar.open}
+        autoHideDuration={3000}
+        onClose={() => setSnackbar(prev => ({ ...prev, open: false }))}
+        anchorOrigin={{ vertical: "top", horizontal: "center" }} // ✅ TOP
+      >
+        <Alert
+          severity={snackbar.severity}
+          variant="filled"
+          onClose={() => setSnackbar(prev => ({ ...prev, open: false }))}
+          sx={{ width: "100%" }}
+        >
+          {snackbar.message}
+        </Alert>
+      </Snackbar>
 
     </Box>
 

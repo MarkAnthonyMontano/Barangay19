@@ -2,6 +2,8 @@
 import React, { useEffect, useState, useRef, useContext } from 'react';
 import { useNavigate } from "react-router-dom";
 import { SettingsContext } from "../App";
+import axios from "axios";
+
 import {
   Paper,
   Typography,
@@ -66,6 +68,7 @@ const initialForm = {
   fullname_emergency: '',
   contact_no_emergency: '',
   is_pwd: 0,
+  is_solo_parent: 0,
   living: '',
 };
 
@@ -208,6 +211,9 @@ const ResidentsPage = () => {
       await api.post("/residents", data, {
         headers: { "Content-Type": "multipart/form-data" },
       });
+
+      showSnackbar("Resident added successfully!", "success"); // ✅ ADD THIS
+
       setForm(initialForm);
       setSeniorManuallyChanged(false);
       await AuditMyAction("Added a new resident record in Resident Page");
@@ -260,6 +266,9 @@ const ResidentsPage = () => {
         headers: { "Content-Type": "multipart/form-data" },
       });
 
+      showSnackbar("Resident updated successfully!", "success"); // ✅ ADD THIS
+
+
       await AuditMyAction("Updated resident record in Residents Page");
       setEditOpen(false);
       setEditData(null);
@@ -293,6 +302,45 @@ const ResidentsPage = () => {
     }
   };
 
+  const [openDelete, setOpenDelete] = useState(false);
+  const [selectedResidentId, setSelectedResidentId] = useState(null);
+
+  const handleOpenDelete = (id) => {
+    setSelectedResidentId(id);
+    setOpenDelete(true);
+  };
+  const [deleting, setDeleting] = useState(false);
+
+  const handleConfirmDelete = async () => {
+    try {
+      setDeleting(true);
+
+      const token = localStorage.getItem("token");
+
+      await axios.delete(`/api/residents/${selectedResidentId}`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      showSnackbar("Resident deleted successfully.", "success");
+
+      setOpenDelete(false);
+      setSelectedResidentId(null);
+      fetchResidents();
+
+    } catch (err) {
+      console.error(err);
+      showSnackbar(
+        err.response?.data?.message || "Failed to delete resident.",
+        "error"
+      );
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+
   const handleExportResidentsPDF = () => {
     if (filteredResidents.length === 0) {
       showSnackbar("No residents to export", "warning");
@@ -323,7 +371,8 @@ const ResidentsPage = () => {
       r.fullname_emergency,
       r.contact_no_emergency,
       Number(r.status) === 1 ? "Alive" : "Deceased",
-      Number(r.is_pwd) === 1 ? "Yes" : "No", // ✅ PWD
+      Number(r.is_pwd) === 1 ? "Yes" : "No",
+      Number(r.is_solo_parent) === 1 ? "Yes" : "No",
       r.living || "",                         // ✅ Living
     ]);
 
@@ -347,6 +396,7 @@ const ResidentsPage = () => {
         "Emergency Contact",
         "Status",
         "PWD",        // ✅ NEW COLUMN
+        "Solo Parent",        // ✅ NEW COLUMN
         "Living",     // ✅ NEW COLUMN
       ]],
       body,
@@ -394,6 +444,7 @@ const ResidentsPage = () => {
       "Emergency Contact": r.contact_no_emergency,
       Status: Number(r.status) === 1 ? "Alive" : "Deceased",
       PWD: Number(r.is_pwd) === 1 ? "Yes" : "No",
+      PWD: Number(r.is_solo_parent) === 1 ? "Yes" : "No",
       Living: r.living || "",
     }));
 
@@ -693,19 +744,6 @@ const ResidentsPage = () => {
     });
   }, [residents, myRole]);
 
-  const getRowBgColor = (residentId) => {
-    // approved = light green
-    if (approvedRequests[residentId]) {
-      return "#d4edda"; // light green
-    }
-
-    // requested but not approved = light yellow
-    if (requestStatus[residentId]?.exists) {
-      return "#fff3cd"; // light yellow
-    }
-
-    return "transparent";
-  };
 
 
   // // 🔒 Disable right-click
@@ -770,7 +808,7 @@ const ResidentsPage = () => {
           </TableHead>
         </Table>
       </TableContainer>
-      
+
       <Paper sx={{ p: 3, mb: 3, mt: -.5, border: "2px solid black" }} elevation={2}>
         <Box component="form" onSubmit={handleSubmit} noValidate>
           <Grid container spacing={3}>
@@ -902,6 +940,19 @@ const ResidentsPage = () => {
                     label="PWD"
                     name="is_pwd"
                     value={form.is_pwd}
+                    onChange={handleChange}
+                    fullWidth
+                  >
+                    <MenuItem value={1}>Yes</MenuItem>
+                    <MenuItem value={0}>No</MenuItem>
+                  </TextField>
+                </Grid>
+                <Grid item xs={12} md={1.5}>
+                  <TextField
+                    select
+                    label="Solo Parent"
+                    name="is_solo_parent"
+                    value={form.is_solo_parent}
                     onChange={handleChange}
                     fullWidth
                   >
@@ -1178,6 +1229,7 @@ const ResidentsPage = () => {
                   <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "white", }} rowSpan={2}>Senior</TableCell>
                   <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "white", }} rowSpan={2}>Civil Status</TableCell>
                   <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "white", }} rowSpan={2}>PWD</TableCell>
+                  <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "white", }} rowSpan={2}>Solo Parent</TableCell>
                   <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "white", }} rowSpan={2}>Work</TableCell>
                   <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "white", }} rowSpan={2}>Monthly Income</TableCell>
                   <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "white", }} rowSpan={2}>Contact</TableCell>
@@ -1277,6 +1329,9 @@ const ResidentsPage = () => {
                     <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "black" }}>
                       {Number(r.is_pwd) === 1 ? "Yes" : "No"}
                     </TableCell>
+                    <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "black" }}>
+                      {Number(r.is_solo_parent) === 1 ? "Yes" : "No"}
+                    </TableCell>
                     <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "black" }}>{r.work || ''}</TableCell>
                     <TableCell
                       sx={{ border: "2px solid black", textAlign: "center", color: "black" }}
@@ -1343,6 +1398,23 @@ const ResidentsPage = () => {
                         View ID
                       </Button>
 
+                      {["Admin", "SuperAdmin"].includes(myRole) && (
+                        <Button
+                          size="small"
+                          variant="contained"
+                          color="error"
+                          sx={{
+                            width: 90,
+
+                            mb: 1,
+                            fontWeight: "bold",
+                            border: "2px solid #000",
+                          }}
+                          onClick={() => handleOpenDelete(r.id)}
+                        >
+                          Delete
+                        </Button>
+                      )}
                       {/* USER AREA */}
                       {myRole === "User" && (
                         <Box
@@ -1584,6 +1656,15 @@ const ResidentsPage = () => {
                   <MenuItem value={0}>No</MenuItem>
                 </TextField>
               </Grid>
+
+
+              <Grid item xs={12} md={4}>
+                <TextField sx={{ width: "223px", height: "55px" }} select label="Solo Parent" name="is_solo_parent" value={editData.is_solo_parent} onChange={handleEditChange} fullWidth>
+                  <MenuItem value={1}>Yes</MenuItem>
+                  <MenuItem value={0}>No</MenuItem>
+                </TextField>
+              </Grid>
+
 
               <Grid item xs={12} md={4}>
                 <TextField sx={{ width: "223px", height: "55px" }} label="Work" name="work" value={editData.work || ""} onChange={handleEditChange} fullWidth />
@@ -2108,7 +2189,52 @@ const ResidentsPage = () => {
           )}
         </DialogContent>
       </Dialog>
+
+      <Snackbar
+        open={snackbar.open}
+        autoHideDuration={3000}
+        onClose={() => setSnackbar(prev => ({ ...prev, open: false }))}
+        anchorOrigin={{ vertical: "top", horizontal: "center" }} // 👈 TOP CENTER
+      >
+        <Alert
+          onClose={() => setSnackbar(prev => ({ ...prev, open: false }))}
+          severity={snackbar.severity}
+          variant="filled"
+          sx={{ width: "100%" }}
+        >
+          {snackbar.message}
+        </Alert>
+      </Snackbar>
+
+      <Dialog open={openDelete} onClose={() => setOpenDelete(false)}>
+        <DialogTitle>Confirm Deletion</DialogTitle>
+
+        <DialogContent>
+          <Typography>
+            Are you sure you want to delete this resident?
+            <br />
+            This action is permanent and cannot be undone.
+          </Typography>
+        </DialogContent>
+
+        <DialogActions>
+          <Button onClick={() => setOpenDelete(false)}>
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            onClick={handleConfirmDelete}
+          >
+            Delete
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+
     </Box>
+
+
 
   );
 };

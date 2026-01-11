@@ -23,6 +23,8 @@ import {
   MenuItem,
   InputAdornment,
   TablePagination,
+  Snackbar,
+  Alert
 
 } from '@mui/material';
 import EditIcon from '@mui/icons-material/Edit';
@@ -101,6 +103,25 @@ const ServicesPage = () => {
   const [isEditing, setIsEditing] = useState(false);
   const [editingBeneficiaryId, setEditingBeneficiaryId] = useState(null);
 
+  // Snackbar state
+  const [snackbar, setSnackbar] = useState({
+    open: false,
+    message: "",
+    severity: "success",
+  });
+
+  const showSnackbar = (message, severity = "info") => {
+    setSnackbar({
+      open: true,
+      message,
+      severity,
+    });
+  };
+
+  const handleSnackbarClose = () => {
+    setSnackbar(prev => ({ ...prev, open: false }));
+  };
+
   // loading / errors
   const [loadingServices, setLoadingServices] = useState(false);
   const [loadingBeneficiaries, setLoadingBeneficiaries] = useState(false);
@@ -134,7 +155,7 @@ const ServicesPage = () => {
 
   useEffect(() => {
     if (seniorOnly && !isEditing) {
-      setBeneficiaryForm((prev) =>  ({
+      setBeneficiaryForm((prev) => ({
         ...prev,
         is_senior: 1,
       }));
@@ -156,7 +177,7 @@ const ServicesPage = () => {
       }
     } catch (err) {
       console.error('Error fetching services', err);
-      alert('Error fetching services');
+      showSnackbar("Error fetching services", "error");
     } finally {
       setLoadingServices(false);
     }
@@ -168,8 +189,9 @@ const ServicesPage = () => {
       setResidents(res.data || []);
     } catch (err) {
       console.error('Error fetching residents', err);
-      alert('Error fetching residents');
+      showSnackbar("Error fetching residents", "error");
     }
+
   };
 
   const loadBeneficiaries = async (serviceId) => {
@@ -180,8 +202,9 @@ const ServicesPage = () => {
       setBeneficiaries(res.data || []);
     } catch (err) {
       console.error('Error fetching beneficiaries', err);
-      alert('Error fetching beneficiaries');
-    } finally {
+      showSnackbar("Error fetching beneficiaries", "error");
+    }
+    finally {
       setLoadingBeneficiaries(false);
     }
   };
@@ -247,9 +270,6 @@ const ServicesPage = () => {
     setServiceDialogOpen(true);
   };
 
-  const closeServiceDialog = () => {
-    setServiceDialogOpen(false);
-  };
 
   const validateServiceForm = () => {
     if (!serviceForm.service_name.trim()) {
@@ -264,6 +284,8 @@ const ServicesPage = () => {
       setErrorService(validationError);
       return;
     }
+    setIsEditingService(false);
+    setServiceForm(emptyService);
 
     try {
       setSavingService(true);
@@ -274,10 +296,19 @@ const ServicesPage = () => {
       }
       setServiceDialogOpen(false);
       await loadServices();
+      if (isEditingService && serviceForm.id) {
+        showSnackbar("Service updated successfully", "success");
+      } else {
+        showSnackbar("Service added successfully", "success");
+      }
+
     } catch (err) {
       console.error('Error saving service', err);
-      setErrorService(err.response?.data?.message || 'Error saving service');
-    } finally {
+      const msg = err.response?.data?.message || "Error saving service";
+      setErrorService(msg);
+      showSnackbar(msg, "error");
+    }
+    finally {
       setSavingService(false);
     }
   };
@@ -302,22 +333,26 @@ const ServicesPage = () => {
       await loadServices();
     } catch (err) {
       console.error('Error deleting service', err);
-      alert(
-        err.response?.data?.message
-      );
-    } finally {
+      const msg = err.response?.data?.message || "Error deleting service";
+      showSnackbar(msg, "error");
+      showSnackbar("Service deleted successfully", "success");
+
+    }
+    finally {
       setDeletingService(false);
     }
   };
 
   const openAddBeneficiaryDialog = () => {
     if (!selectedService) {
-      alert('Please select a service first.');
+      showSnackbar("Please select a service first", "warning");
       return;
     }
+
     setBeneficiaryForm(emptyBeneficiary);
     setErrorBeneficiary('');
     setIsEditing(false);
+
     setEditingBeneficiaryId(null);
     setBeneficiaryDialogOpen(true);
   };
@@ -353,8 +388,11 @@ const ServicesPage = () => {
     }
     // check duplicate
     const exists = beneficiaries.some(
-      (b) => String(b.resident_id) === String(beneficiaryForm.resident_id)
+      (b) =>
+        String(b.resident_id) === String(beneficiaryForm.resident_id) &&
+        (!isEditing || b.id !== editingBeneficiaryId)
     );
+
     if (exists) {
       return 'This resident is already a beneficiary for this service.';
     }
@@ -366,6 +404,7 @@ const ServicesPage = () => {
       setSavingBeneficiary(true);
 
       const editingBeneficiaryId = beneficiaryForm.resident_id;
+
       await api.put(
         `/services/${selectedService.id}/beneficiaries/${editingBeneficiaryId}`,
         {
@@ -386,9 +425,17 @@ const ServicesPage = () => {
 
       setBeneficiaryDialogOpen(false);
       await loadBeneficiaries(selectedService.id);
+
+      // ✅ SUCCESS SNACKBAR
+      showSnackbar("Beneficiary updated successfully", "success");
+
     } catch (err) {
       console.error(err);
       setErrorBeneficiary('Error updating beneficiary');
+
+      // ❌ ERROR SNACKBAR
+      showSnackbar("Failed to update beneficiary", "error");
+
     } finally {
       setSavingBeneficiary(false);
     }
@@ -398,12 +445,14 @@ const ServicesPage = () => {
     const validationError = validateBeneficiaryForm();
     if (validationError) {
       setErrorBeneficiary(validationError);
+      showSnackbar(validationError, "warning"); // ⚠️ validation feedback
       return;
     }
     if (!selectedService) return;
 
     try {
       setSavingBeneficiary(true);
+
       await api.post(`/services/${selectedService.id}/beneficiaries`, {
         resident_id: beneficiaryForm.resident_id,
         fullname: beneficiaryForm.fullname,
@@ -418,13 +467,22 @@ const ServicesPage = () => {
         contact_no: beneficiaryForm.contact_no || '',
         notes: beneficiaryForm.notes,
       });
+
       setBeneficiaryDialogOpen(false);
       await loadBeneficiaries(selectedService.id);
+
+      // ✅ SUCCESS SNACKBAR
+      showSnackbar("Beneficiary added successfully", "success");
+
     } catch (err) {
       console.error('Error saving beneficiary', err);
-      setErrorBeneficiary(
-        err.response?.data?.message || 'Error saving beneficiary'
-      );
+      const msg =
+        err.response?.data?.message || 'Error saving beneficiary';
+      setErrorBeneficiary(msg);
+
+      // ❌ ERROR SNACKBAR
+      showSnackbar(msg, "error");
+
     } finally {
       setSavingBeneficiary(false);
     }
@@ -442,6 +500,7 @@ const ServicesPage = () => {
 
   const handleDeleteBeneficiary = async () => {
     if (!selectedService || !beneficiaryToDelete) return;
+
     try {
       setDeletingBeneficiary(true);
 
@@ -451,12 +510,23 @@ const ServicesPage = () => {
       await api.delete(
         `/services/${serviceID}/beneficiaries/${beneficiaryID}`
       );
+
       setDeleteBeneficiaryDialogOpen(false);
       setBeneficiaryToDelete(null);
       await loadBeneficiaries(selectedService.id);
+
+      // ✅ SUCCESS SNACKBAR
+      showSnackbar("Beneficiary removed successfully", "success");
+
     } catch (err) {
       console.error('Error deleting beneficiary', err);
-      alert(err.response?.data?.message || 'Error deleting beneficiary');
+
+      const msg =
+        err.response?.data?.message || 'Error deleting beneficiary';
+
+      // ❌ ERROR SNACKBAR
+      showSnackbar(msg, "error");
+
     } finally {
       setDeletingBeneficiary(false);
     }
@@ -473,8 +543,8 @@ const ServicesPage = () => {
   const rowsPerPage = 100; // change if you want
 
   const filteredResidents = seniorOnly
-  ? residents.filter(r => Number(r.is_senior) === 1)
-  : residents;
+    ? residents.filter(r => Number(r.is_senior) === 1)
+    : residents;
 
   const filteredServices = services.filter((s) => {
     const dateOnly = s.service_date ? s.service_date.slice(0, 10) : '';
@@ -534,7 +604,7 @@ const ServicesPage = () => {
 
   const handleExportPdf = () => {
     if (!selectedService || beneficiaries.length === 0) {
-      alert("No beneficiaries to export.");
+     showSnackbar("No beneficiaries to export.");
       return;
     }
 
@@ -602,7 +672,7 @@ const ServicesPage = () => {
   // Export: Excel
   const handleExportExcel = () => {
     if (!selectedService || beneficiaries.length === 0) {
-      alert("No beneficiaries to export.");
+     showSnackbar("No beneficiaries to export.");
       return;
     }
 
@@ -656,23 +726,6 @@ const ServicesPage = () => {
     fetchMyRole();
   }, []);
 
-   // 🔒 Disable right-click
-  document.addEventListener('contextmenu', (e) => e.preventDefault());
-
-  // 🔒 Block DevTools shortcuts + Ctrl+P silently
-  document.addEventListener('keydown', (e) => {
-    const isBlockedKey =
-      e.key === 'F12' || // DevTools
-      e.key === 'F11' || // Fullscreen
-      (e.ctrlKey && e.shiftKey && (e.key.toLowerCase() === 'i' || e.key.toLowerCase() === 'j')) || // Ctrl+Shift+I/J
-      (e.ctrlKey && e.key.toLowerCase() === 'u') || // Ctrl+U (View Source)
-      (e.ctrlKey && e.key.toLowerCase() === 'p');   // Ctrl+P (Print)
-
-    if (isBlockedKey) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-  });
 
 
   return (
@@ -746,7 +799,7 @@ const ServicesPage = () => {
                   value={serviceForm.service_name}
                   onChange={handleServiceFormChange}
                   fullWidth
-                  sx={{width: "223px", height: "55px"}}
+                  sx={{ width: "223px", height: "55px" }}
                   size="small"
                   required
                 />
@@ -758,7 +811,7 @@ const ServicesPage = () => {
                   type="date"
                   name="service_date"
                   value={serviceForm.service_date}
-                   sx={{width: "223px", height: "55px"}}
+                  sx={{ width: "223px", height: "55px" }}
                   onChange={handleServiceFormChange}
                   fullWidth
                   size="small"
@@ -771,7 +824,7 @@ const ServicesPage = () => {
                   label="Location"
                   name="location"
                   value={serviceForm.location}
-                   sx={{width: "223px", height: "55px"}}
+                  sx={{ width: "223px", height: "55px" }}
                   onChange={handleServiceFormChange}
                   fullWidth
                   size="small"
@@ -783,7 +836,7 @@ const ServicesPage = () => {
                   label="Description"
                   name="description"
                   value={serviceForm.description}
-                   sx={{width: "223px", height: "55px"}}
+                  sx={{ width: "223px", height: "55px" }}
                   onChange={handleServiceFormChange}
                   fullWidth
                   multiline
@@ -807,8 +860,13 @@ const ServicesPage = () => {
                   disabled={savingService || myRole === 'User'}
                   sx={{ height: "55px", width: "223px" }}
                 >
-                  {savingService ? "Saving..." : "ADD"}
+                  {savingService
+                    ? "Saving..."
+                    : isEditingService
+                      ? "SAVE"
+                      : "ADD"}
                 </Button>
+
 
                 <Button
                   variant="contained"
@@ -902,7 +960,7 @@ const ServicesPage = () => {
               <>
                 <TableContainer>
                   <Table size="small">
-                    <TableHead sx={{ backgroundColor: "gray" }}>
+                    <TableHead sx={{ backgroundColor: "gray", width: "100%" }}>
                       <TableRow>
                         <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "white" }}>
                           Service Name
@@ -917,6 +975,9 @@ const ServicesPage = () => {
                           Beneficiaries
                         </TableCell>
                         <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "white" }}>
+                          Description
+                        </TableCell>
+                        <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "white" }}>
                           Actions
                         </TableCell>
                       </TableRow>
@@ -929,7 +990,7 @@ const ServicesPage = () => {
                           hover
                           selected={selectedService?.id === s.id}
                           onClick={() => handleSelectService(s)}
-                          sx={{ cursor: "pointer" }}
+                          sx={{ cursor: "pointer", width: "100%" }}
                         >
                           <TableCell sx={{ border: "2px solid black", textAlign: "center" }}>
                             {s.service_name}
@@ -942,6 +1003,9 @@ const ServicesPage = () => {
                           </TableCell>
                           <TableCell sx={{ border: "2px solid black", textAlign: "center" }}>
                             {s.beneficiary_count || 0}
+                          </TableCell>
+                          <TableCell sx={{ border: "2px solid black", textAlign: "center" }}>
+                            {s.description}
                           </TableCell>
                           <TableCell sx={{ border: "2px solid black", textAlign: "center" }} align="center">
                             <Button
@@ -1124,7 +1188,7 @@ const ServicesPage = () => {
           </Paper>
 
           <Paper sx={{ p: 2, border: "2px solid black" }} elevation={2}>
-            <Box sx={{display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "1rem"}}> 
+            <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "1rem" }}>
               <Typography variant="h6" gutterBottom>
                 Beneficiaries
               </Typography>
@@ -1155,8 +1219,8 @@ const ServicesPage = () => {
                 {seniorFilter === "senior"
                   ? "No senior citizens found."
                   : seniorFilter === "non-senior"
-                  ? "No non-senior beneficiaries found."
-                  : "No beneficiaries available."}
+                    ? "No non-senior beneficiaries found."
+                    : "No beneficiaries available."}
               </Typography>
             ) : (
               <TableContainer>
@@ -1282,15 +1346,15 @@ const ServicesPage = () => {
         maxWidth="sm"
         fullWidth
       >
-        <DialogTitle sx={{display: "flex", alignItems: "center", justifyContent: "space-between"}}>
+        <DialogTitle sx={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           {isEditing ? 'Edit Beneficiary' : 'Add Beneficiary'}
           {!isEditing && (
             <label>
-                <input
-                  type="checkbox"
-                  checked={seniorOnly}
-                  onChange={(e) => setSeniorOnly(e.target.checked)}
-                /> Senior Citizen
+              <input
+                type="checkbox"
+                checked={seniorOnly}
+                onChange={(e) => setSeniorOnly(e.target.checked)}
+              /> Senior Citizen
             </label>
           )}
         </DialogTitle>
@@ -1305,7 +1369,7 @@ const ServicesPage = () => {
                 onChange={handleBeneficiaryFormChange}
                 fullWidth
                 required
-                sx={{width: "150px"}}
+                sx={{ width: "150px" }}
               >
                 {filteredResidents.map((r) => (
                   <MenuItem key={r.id} value={r.id}>
@@ -1412,7 +1476,7 @@ const ServicesPage = () => {
                 value={beneficiaryForm.monthly_income ?? ""}
                 onChange={handleBeneficiaryFormChange}
                 fullWidth
-                sx={{width: "240px"}}
+                sx={{ width: "240px" }}
               >
                 <MenuItem value={0}>Less than 5000</MenuItem>
                 <MenuItem value={1}>5000 to 10000</MenuItem>
@@ -1504,6 +1568,27 @@ const ServicesPage = () => {
           </Button>
         </DialogActions>
       </Dialog>
+
+
+
+      <Snackbar
+        open={snackbar.open}
+        autoHideDuration={3000}
+        onClose={handleSnackbarClose}
+        anchorOrigin={{ vertical: "top", horizontal: "center" }} // 👈 TOP CENTER
+      >
+        <Alert
+          onClose={handleSnackbarClose}
+          severity={snackbar.severity}
+          variant="filled"
+          sx={{ width: "100%" }}
+        >
+          {snackbar.message}
+        </Alert>
+      </Snackbar>
+
+
+
 
       {/* Delete service dialog */}
       <Dialog
@@ -1609,7 +1694,7 @@ const ServicesPage = () => {
             width: "100%",
             position: "relative",
             padding: 2,
-           
+
           }}
         >
 
@@ -1707,8 +1792,8 @@ const ServicesPage = () => {
                       borderRadius: "50%",
                       fontSize: "14px",
                       mr: 1, mb: .7
-                      
-                      
+
+
                     }} />
                     AKAP CERTIFICATION FOR SCHOLARSHIP
                   </Box>
@@ -1752,7 +1837,7 @@ const ServicesPage = () => {
                   </Box>
 
                   <Box sx={{ display: "flex", alignItems: "center", flexGrow: 1, ml: 1 }}>
-                    <Typography sx={{ width: "120px", fontWeight: "bold", fontSize: "14px", mb: .7}}>CIVIL STATUS:</Typography>
+                    <Typography sx={{ width: "120px", fontWeight: "bold", fontSize: "14px", mb: .7 }}>CIVIL STATUS:</Typography>
                     <Box sx={{ borderBottom: "1px solid black", flexGrow: 1, height: "20px" }} />
                   </Box>
                 </Box>
@@ -1779,7 +1864,7 @@ const ServicesPage = () => {
                   <Box sx={{ display: "flex", alignItems: "center", ml: 2, gap: 4, mb: .7 }}>
 
                     {/* YES */}
-                    <Box sx={{ display: "flex", alignItems: "center", mb: .7}}>
+                    <Box sx={{ display: "flex", alignItems: "center", mb: .7 }}>
                       <Box
                         sx={{
                           width: 13,
@@ -1795,7 +1880,7 @@ const ServicesPage = () => {
                     </Box>
 
                     {/* NO */}
-                    <Box sx={{ display: "flex", alignItems: "center", mb: .7}}>
+                    <Box sx={{ display: "flex", alignItems: "center", mb: .7 }}>
                       <Box
                         sx={{
                           width: 13,
@@ -1854,8 +1939,11 @@ const ServicesPage = () => {
             ))}
           </Box>
 
+
+
         </Box>
       </div>
+
     </Box >
   );
 };
